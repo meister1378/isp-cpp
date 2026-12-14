@@ -1,0 +1,5 @@
+build/
+*.ppm
+*.pgm
+*.raw
+__pycache__/
