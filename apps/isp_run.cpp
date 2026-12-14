@@ -4,6 +4,9 @@
 //   isp_run -c camera.cfg -o out.ppm --temporal f0.raw f1.raw ...  # 3D NR (마지막 프레임을 저장)
 //   isp_run -c camera.cfg -o out.ppm --hdr 4000,16000,64000 a.raw b.raw c.raw   # 노출(us) 순서대로
 //   isp_run -c camera.cfg --calibrate-rows rows.txt f0.raw f1.raw ...  # 행 노이즈 프로파일 측정
+//   --dump-stages DIR : 마지막 프레임의 단계별 중간 영상을 DIR에 저장(NN_단계.pgm/ppm)
+//
+// 설정의 bayer 값이 MONO면 IR 갈래(1채널, PGM 출력), 그 외에는 RGB 갈래(3채널, PPM 출력)로 처리한다.
 //
 // 단계별 처리 시간과 화이트밸런스 게인을 출력한다.
 #include <cstdio>
@@ -19,7 +22,7 @@
 namespace {
 
 void usage() {
-    std::puts("usage: isp_run -c CONFIG -o OUT.ppm [--temporal | --hdr E1,E2,...] RAW [RAW ...]\n"
+    std::puts("usage: isp_run -c CONFIG -o OUT.ppm [--temporal | --hdr E1,E2,...] [--dump-stages DIR] RAW [RAW ...]\n"
               "       isp_run -c CONFIG --calibrate-rows PROFILE.txt RAW [RAW ...]");
 }
 
@@ -33,7 +36,7 @@ std::vector<float> parseList(const std::string& s) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string cfgPath, outPath, mode = "single";
+    std::string cfgPath, outPath, dumpDir, mode = "single";
     std::vector<float> exposures;
     std::vector<std::string> inputs;
     for (int i = 1; i < argc; ++i) {
@@ -41,6 +44,7 @@ int main(int argc, char** argv) {
         if (a == "-c" && i + 1 < argc) cfgPath = argv[++i];
         else if (a == "-o" && i + 1 < argc) outPath = argv[++i];
         else if (a == "--temporal") mode = "temporal";
+        else if (a == "--dump-stages" && i + 1 < argc) dumpDir = argv[++i];
         else if (a == "--calibrate-rows" && i + 1 < argc) { mode = "rows"; outPath = argv[++i]; }
         else if (a == "--hdr" && i + 1 < argc) { mode = "hdr"; exposures = parseList(argv[++i]); }
         else if (a == "-h" || a == "--help") { usage(); return 0; }
@@ -51,6 +55,7 @@ int main(int argc, char** argv) {
     try {
         const isp::Config cfg = isp::Config::load(cfgPath);
         isp::Pipeline pipe(cfg);
+        std::printf("branch: %s\n", pipe.branchName());
         if (mode == "rows") {
             std::vector<isp::Image> frames;
             for (const auto& path : inputs) frames.push_back(pipe.blackLevelOnly(pipe.loadRaw(path)));
@@ -62,12 +67,17 @@ int main(int argc, char** argv) {
         bool hdr = false;
 
         if (mode == "single") {
+            pipe.setDumpDir(dumpDir);
             out = pipe.develop(pipe.prepareRaw(pipe.loadRaw(inputs.back())));
         } else if (mode == "temporal") {
             // RAW 영역에서 프레임을 차례로 3D NR에 통과시키고 마지막 결과를 현상한다.
             isp::TemporalDenoiser nr(cfg.getFloat("nr3d.alpha", 0.25f), cfg.getFloat("nr3d.threshold", 0.008f));
             isp::Image raw;
-            for (const auto& path : inputs) raw = nr.process(pipe.prepareRaw(pipe.loadRaw(path)));
+            for (size_t i = 0; i < inputs.size(); ++i) {
+                if (i + 1 == inputs.size()) pipe.setDumpDir(dumpDir);   // 마지막 프레임만 저장
+                raw = nr.process(pipe.prepareRaw(pipe.loadRaw(inputs[i])));
+            }
+            pipe.dumpStage("temporal_nr", raw);
             out = pipe.develop(raw);
         } else {
             if (exposures.size() != inputs.size()) { std::puts("--hdr needs one exposure per RAW file"); return 1; }
@@ -76,6 +86,7 @@ int main(int argc, char** argv) {
                 frames.push_back({pipe.prepareRaw(pipe.loadRaw(inputs[i])), exposures[i]});
             isp::HdrMerger merger;
             isp::Image merged = merger.merge(frames);
+            pipe.setDumpDir(dumpDir);
             std::printf("HDR scales (longest = 1):");
             for (float s : merger.lastScales()) std::printf(" %.4f", s);
             std::printf("\n");
