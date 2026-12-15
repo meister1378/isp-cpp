@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Put several result images next to each other with captions (before/after, method A vs B).
 
-  python3 side_by_side.py out.jpg a.ppm "caption A" b.ppm "caption B" [--crop x,y,w,h] [--zoom 2] [--width 800]
+  python3 side_by_side.py out.jpg a.ppm "caption A|note" b.ppm "caption B|note" [--crop x,y,w,h] [--width 800] [--cols 2]
+
+A caption may carry a second line after '|' (e.g. a measured number).
 
 Images may differ in channels (grey/colour). Needs OpenCV (python3-opencv).
 """
@@ -18,7 +20,6 @@ def main():
     ap.add_argument('out')
     ap.add_argument('pairs', nargs='+', help='image caption image caption ...')
     ap.add_argument('--crop')
-    ap.add_argument('--zoom', type=float, default=1.0)
     ap.add_argument('--width', type=int, default=800)
     ap.add_argument('--cols', type=int, default=0, help='default: all in one row')
     a = ap.parse_args()
@@ -31,7 +32,7 @@ def main():
             raise SystemExit(f'cannot read {path}')
         if a.crop:
             x, y, w, h = map(int, a.crop.split(','))
-            img = cv2.resize(img[y:y + h, x:x + w], (int(w * a.zoom), int(h * a.zoom)), interpolation=cv2.INTER_NEAREST)
+            img = cv2.resize(img[y:y + h, x:x + w], (a.width, int(h * a.width / w)), interpolation=cv2.INTER_NEAREST)
         else:
             img = cv2.resize(img, (a.width, int(img.shape[0] * a.width / img.shape[1])), interpolation=cv2.INTER_AREA)
         tiles.append(label(img, cap))
