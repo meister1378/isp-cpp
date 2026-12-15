@@ -57,6 +57,14 @@ def label(img, text):
         from PIL import Image, ImageDraw
         pil = Image.fromarray(bar)
         d = ImageDraw.Draw(pil)
+
+        def fit(text, size):                     # shrink the font until the line fits the tile
+            f = _font(size)
+            while size > 10 and d.textsize(text, font=f)[0] > w - 2 * pad:
+                size -= 1
+                f = _font(size)
+            return f
+        f_big, f_small = fit(title, big), fit(note, small) if note else f_small
         d.text((pad, pad - big // 10), title, font=f_big, fill=(255, 255, 255))
         if note:
             d.text((pad, pad + big + pad // 3), note, font=f_small, fill=(255, 205, 60))
