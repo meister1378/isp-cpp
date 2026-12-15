@@ -43,17 +43,17 @@ def _font(size):
 
 
 def label(img, text):
-    """Caption bar on top of a tile: 'Title|note' -> a large white title and a yellow note line
-    (e.g. the measured result). Text size follows the tile width."""
+    """Caption bar on top of a tile: 'Title|note|note...' -> a large white title and one yellow line
+    per note (e.g. the measured result, the applied stages). Text size follows the tile width."""
     img = img if img.ndim == 3 else cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
-    title, _, note = text.partition('|')
+    title, *notes = text.split('|')
     w = img.shape[1]
     big, small = int(w * 0.055), int(w * 0.042)
     pad = int(w * 0.025)
-    bar_h = pad * 2 + big + (small + pad // 2 if note else 0)
+    line = small + pad // 2
+    bar_h = pad * 2 + big + line * len(notes)
     bar = np.full((bar_h, w, 3), 20, np.uint8)
-    f_big, f_small = _font(big), _font(small)
-    if f_big:
+    if _font(big):
         from PIL import Image, ImageDraw
         pil = Image.fromarray(bar)
         d = ImageDraw.Draw(pil)
@@ -64,16 +64,15 @@ def label(img, text):
                 size -= 1
                 f = _font(size)
             return f
-        f_big, f_small = fit(title, big), fit(note, small) if note else f_small
-        d.text((pad, pad - big // 10), title, font=f_big, fill=(255, 255, 255))
-        if note:
-            d.text((pad, pad + big + pad // 3), note, font=f_small, fill=(255, 205, 60))
+        d.text((pad, pad - big // 10), title, font=fit(title, big), fill=(255, 255, 255))
+        for i, n in enumerate(notes):
+            d.text((pad, pad + big + pad // 3 + i * line), n, font=fit(n, small), fill=(255, 205, 60))
         bar = np.array(pil)[:, :, ::-1].copy()      # PIL is RGB, OpenCV is BGR
     else:
         s = w / 600
         cv2.putText(bar, title, (pad, pad + big), cv2.FONT_HERSHEY_DUPLEX, 1.05 * s, (255, 255, 255), max(1, int(2 * s)), cv2.LINE_AA)
-        if note:
-            cv2.putText(bar, note, (pad, bar_h - pad), cv2.FONT_HERSHEY_DUPLEX, 0.9 * s, (60, 205, 255), max(1, int(2 * s)), cv2.LINE_AA)
+        for i, n in enumerate(notes):
+            cv2.putText(bar, n, (pad, pad + big + (i + 1) * line), cv2.FONT_HERSHEY_DUPLEX, 0.9 * s, (60, 205, 255), max(1, int(2 * s)), cv2.LINE_AA)
     return np.vstack([bar, img])
 
 

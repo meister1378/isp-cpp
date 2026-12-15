@@ -3,7 +3,7 @@
 
   python3 side_by_side.py out.jpg a.ppm "caption A|note" b.ppm "caption B|note" [--crop x,y,w,h] [--width 800] [--cols 2]
 
-A caption may carry a second line after '|' (e.g. a measured number).
+A caption may carry more lines after '|' (e.g. a measured number, the applied stages).
 
 Images may differ in channels (grey/colour). Needs OpenCV (python3-opencv).
 """

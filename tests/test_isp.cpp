@@ -1,5 +1,6 @@
 // test_isp.cpp - 합성 데이터로 각 ISP 단계의 기본 동작을 확인하는 테스트
 // 외부 테스트 프레임워크 없이 CHECK 매크로만 쓴다. 실패하면 0이 아닌 값으로 끝난다.
+#include <cstdint>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
