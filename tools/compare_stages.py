@@ -24,19 +24,48 @@ LABELS = {  # file stem -> caption
 }
 
 
+# Korean-capable fonts tried in order (ISP_FONT overrides). Without one, captions fall back to
+# OpenCV's built-in font, which only draws ASCII.
+FONTS = [os.environ.get('ISP_FONT', ''), '/usr/share/fonts/truetype/nanum/NanumSquareB.ttf',
+         '/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf', '/usr/share/fonts/truetype/nanum/NanumGothic.ttf',
+         '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc']
+
+
+def _font(size):
+    try:
+        from PIL import ImageFont
+    except ImportError:
+        return None
+    for path in FONTS:
+        if path and os.path.exists(path):
+            return ImageFont.truetype(path, size)
+    return None
+
+
 def label(img, text):
-    """Caption bar on top of a tile. 'Title|note' draws the note as a second, yellow line
-    (e.g. a measured number). Text size follows the tile width so it stays readable."""
+    """Caption bar on top of a tile: 'Title|note' -> a large white title and a yellow note line
+    (e.g. the measured result). Text size follows the tile width."""
     img = img if img.ndim == 3 else cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
     title, _, note = text.partition('|')
-    s = img.shape[1] / 600                       # 600 px wide tile -> font scale 1
-    line = int(44 * s)
-    bar = np.zeros((line * (2 if note else 1) + int(10 * s), img.shape[1], 3), np.uint8)
-    cv2.putText(bar, title, (int(14 * s), int(34 * s)), cv2.FONT_HERSHEY_DUPLEX, 1.05 * s, (255, 255, 255),
-                max(1, int(2 * s)), cv2.LINE_AA)
-    if note:
-        cv2.putText(bar, note, (int(14 * s), int(34 * s) + line), cv2.FONT_HERSHEY_DUPLEX, 0.95 * s, (60, 220, 255),
-                    max(1, int(2 * s)), cv2.LINE_AA)
+    w = img.shape[1]
+    big, small = int(w * 0.055), int(w * 0.042)
+    pad = int(w * 0.025)
+    bar_h = pad * 2 + big + (small + pad // 2 if note else 0)
+    bar = np.full((bar_h, w, 3), 20, np.uint8)
+    f_big, f_small = _font(big), _font(small)
+    if f_big:
+        from PIL import Image, ImageDraw
+        pil = Image.fromarray(bar)
+        d = ImageDraw.Draw(pil)
+        d.text((pad, pad - big // 10), title, font=f_big, fill=(255, 255, 255))
+        if note:
+            d.text((pad, pad + big + pad // 3), note, font=f_small, fill=(255, 205, 60))
+        bar = np.array(pil)[:, :, ::-1].copy()      # PIL is RGB, OpenCV is BGR
+    else:
+        s = w / 600
+        cv2.putText(bar, title, (pad, pad + big), cv2.FONT_HERSHEY_DUPLEX, 1.05 * s, (255, 255, 255), max(1, int(2 * s)), cv2.LINE_AA)
+        if note:
+            cv2.putText(bar, note, (pad, bar_h - pad), cv2.FONT_HERSHEY_DUPLEX, 0.9 * s, (60, 205, 255), max(1, int(2 * s)), cv2.LINE_AA)
     return np.vstack([bar, img])
 
 
